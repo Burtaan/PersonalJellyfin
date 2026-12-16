@@ -43,13 +43,15 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
   }
 
-  const PAW_SVG = `<svg width="18" height="18" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+  function pawSvg(size) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
     <ellipse cx="20" cy="30" rx="10" ry="13"/>
     <ellipse cx="42" cy="18" rx="10" ry="13"/>
     <ellipse cx="64" cy="18" rx="10" ry="13"/>
     <ellipse cx="82" cy="30" rx="10" ry="13"/>
     <path d="M50 42 C28 42 18 55 20 70 C22 85 35 92 50 92 C65 92 78 85 80 70 C82 55 72 42 50 42 Z"/>
   </svg>`;
+  }
 
   // ── Live feature control (driven by FEATURES array) ───────────────────────
 
@@ -72,7 +74,10 @@
     }
   }
 
-  // ── Inject sidebar ────────────────────────────────────────────────────────
+  // ── Entry points ──────────────────────────────────────────────────────────
+  // Jellyfin 12's Modern layout keeps the old sidebar in the page but hidden,
+  // so the sidebar entry below is only visible on the Legacy layout. The
+  // header button is the visible entry on the Modern layout.
 
   function injectSidebarButton() {
     if (document.getElementById('catflix-nav-section')) return;
@@ -85,7 +90,7 @@
       <h3 class="sidebarHeader">Catflix</h3>
       <a class="navMenuOption lnkMediaFolder emby-button" id="catflix-settings-btn" href="#"
          style="display:flex;align-items:center;gap:0;">
-        <span class="navMenuOptionIcon" style="display:flex;align-items:center;justify-content:center;">${PAW_SVG}</span>
+        <span class="navMenuOptionIcon" style="display:flex;align-items:center;justify-content:center;">${pawSvg(18)}</span>
         <span class="navMenuOptionText">Catflix Settings</span>
       </a>
     `;
@@ -98,6 +103,38 @@
       e.preventDefault();
       openCatPanel();
     });
+  }
+
+  function injectHeaderButton() {
+    if (document.getElementById('catflix-header-btn')) return;
+    const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+    if (!toolbar || !toolbar.lastElementChild) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'catflix-header-btn';
+    btn.type = 'button';
+    btn.title = 'Catflix Settings';
+    btn.setAttribute('aria-label', 'Catflix Settings');
+    btn.style.cssText = `
+      display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+      width:40px;height:40px;padding:0;margin:0 2px;border:none;border-radius:50%;
+      background:transparent;color:inherit;cursor:pointer;
+    `;
+    btn.innerHTML = pawSvg(22);
+    btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255,255,255,0.12)'; });
+    btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      openCatPanel();
+    });
+
+    // Place it just before the last item in the toolbar (the profile button)
+    toolbar.insertBefore(btn, toolbar.lastElementChild);
+  }
+
+  function ensureEntryPoints() {
+    injectSidebarButton();
+    injectHeaderButton();
   }
 
   // ── Panel ─────────────────────────────────────────────────────────────────
@@ -134,6 +171,7 @@
 
     const settings = getSettings();
     const isMobile = window.innerWidth < 600;
+    const desktopLeft = Math.max(8, window.innerWidth - 330);
 
     const panel = document.createElement('div');
     panel.id = 'catflix-panel';
@@ -141,7 +179,7 @@
       position: fixed;
       ${isMobile
         ? 'bottom:0;left:0;right:0;width:100%;border-radius:16px 16px 0 0;'
-        : 'top:120px;left:340px;width:310px;border-radius:12px;'}
+        : `top:70px;left:${desktopLeft}px;width:310px;border-radius:12px;`}
       background: #1c1027;
       border: 1px solid rgba(192,132,252,0.25);
       box-shadow: 0 8px 40px rgba(0,0,0,0.8);
@@ -196,7 +234,7 @@
 
     setTimeout(() => {
       document.addEventListener('click', function outsideClick(e) {
-        if (!panel.contains(e.target) && !e.target.closest('#catflix-settings-btn')) {
+        if (!panel.contains(e.target) && !e.target.closest('#catflix-settings-btn, #catflix-header-btn')) {
           panel.remove();
           document.removeEventListener('click', outsideClick);
         }
@@ -267,19 +305,13 @@
 
   // ── Boot ──────────────────────────────────────────────────────────────────
 
-  new MutationObserver(() => {
-    if (!document.getElementById('catflix-nav-section')) injectSidebarButton();
-  }).observe(document.body, { childList: true, subtree: true });
+  ensureEntryPoints();
+  new MutationObserver(ensureEntryPoints).observe(document.body, { childList: true, subtree: true });
 
-  let attempts = 0;
-  function tryInject() {
-    injectSidebarButton();
-    if (!document.getElementById('catflix-nav-section') && ++attempts < 30) {
-      setTimeout(tryInject, 500);
+  setTimeout(() => {
+    if (!document.getElementById('catflix-header-btn')) {
+      console.warn('[Catflix] Settings: header toolbar not found (expected on the Legacy layout).');
     }
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tryInject);
-  else tryInject();
+  }, 15000);
 
 })();
