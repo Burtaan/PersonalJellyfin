@@ -4,10 +4,29 @@ window.__catflix_movieinfo_init = function () {
   if (window.__catflix_movieinfo_running) return;
   window.__catflix_movieinfo_running = true;
 
-  const API_KEY = window.CATFLIX_API_KEY || '';
-  const USER_ID = window.CATFLIX_USER_ID || '';
-  const SERVER = window.location.origin;
-  const HEADERS = { 'X-MediaBrowser-Token': API_KEY };
+  // Jellyfin 12 no longer accepts the legacy X-MediaBrowser-Token / X-Emby-Token
+  // headers or the api_key query parameter. This script now uses the logged-in
+  // user's own access token with the standard Authorization header, so it needs
+  // neither CATFLIX_API_KEY nor CATFLIX_USER_ID.
+  function getAuth() {
+    const api = window.ApiClient;
+    if (!api || typeof api.accessToken !== 'function') return null;
+    const token = api.accessToken();
+    if (!token) return null;
+    const userId = typeof api.getCurrentUserId === 'function' ? api.getCurrentUserId() : '';
+    const base = (typeof api.serverAddress === 'function' && api.serverAddress()) || window.location.origin;
+    return {
+      base: base,
+      userId: userId,
+      headers: { 'Authorization': 'MediaBrowser Token="' + token + '"' }
+    };
+  }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
 
   function getItemId() {
     const el = document.querySelector('[data-item-id]');
@@ -31,17 +50,34 @@ window.__catflix_movieinfo_init = function () {
     const existing = document.getElementById('catflix-info-popup');
     if (existing) { existing.remove(); return; }
 
-    const res = await fetch(`${SERVER}/Items/${itemId}?Fields=Overview,Genres,Studios,People,ProviderIds,RunTimeTicks,OfficialRating,CommunityRating,ProductionYear,Tags&UserId=${USER_ID}`, { headers: HEADERS });
-    if (!res.ok) return;
-    const d = await res.json();
+    const auth = getAuth();
+    if (!auth) {
+      console.warn('[Catflix] Movie info: no logged-in user session found.');
+      return;
+    }
+
+    let d;
+    try {
+      const url = `${auth.base}/Items/${encodeURIComponent(itemId)}?Fields=Overview,Genres,Studios,People,ProviderIds,RunTimeTicks,OfficialRating,CommunityRating,ProductionYear,Tags` +
+        (auth.userId ? `&UserId=${encodeURIComponent(auth.userId)}` : '');
+      const res = await fetch(url, { headers: auth.headers });
+      if (!res.ok) {
+        console.warn('[Catflix] Movie info request failed with status', res.status);
+        return;
+      }
+      d = await res.json();
+    } catch (err) {
+      console.warn('[Catflix] Movie info request error:', err);
+      return;
+    }
 
     const directors = (d.People || []).filter(p => p.Type === 'Director').map(p => p.Name).join(', ') || 'N/A';
     const producers = (d.People || []).filter(p => p.Type === 'Producer').map(p => p.Name).slice(0, 3).join(', ') || 'N/A';
     const cast = (d.People || []).filter(p => p.Type === 'Actor').map(p => p.Name).slice(0, 5).join(', ') || 'N/A';
     const genres = (d.Genres || []).join(', ') || 'N/A';
     const studio = (d.Studios || []).map(s => s.Name).slice(0, 2).join(', ') || 'N/A';
-    const imdbId = d.ProviderIds?.Imdb || null;
-    const imdbUrl = imdbId ? `https://www.imdb.com/title/${imdbId}/` : null;
+    const imdbId = d.ProviderIds && d.ProviderIds.Imdb ? d.ProviderIds.Imdb : null;
+    const imdbUrl = imdbId ? `https://www.imdb.com/title/${encodeURIComponent(imdbId)}/` : null;
 
     const popup = document.createElement('div');
     popup.id = 'catflix-info-popup';
@@ -50,6 +86,7 @@ window.__catflix_movieinfo_init = function () {
       bottom: 100px;
       right: 24px;
       width: 360px;
+      max-width: calc(100vw - 32px);
       max-height: 80vh;
       overflow-y: auto;
       background: rgba(20,20,20,0.95);
@@ -66,20 +103,20 @@ window.__catflix_movieinfo_init = function () {
     popup.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
         <div>
-          <div style="font-size:16px;font-weight:700;line-height:1.3;">${d.Name || 'Unknown'}</div>
-          <div style="font-size:12px;color:#aaa;margin-top:2px;">${d.ProductionYear || ''} ${d.OfficialRating ? '· ' + d.OfficialRating : ''}</div>
+          <div style="font-size:16px;font-weight:700;line-height:1.3;">${esc(d.Name || 'Unknown')}</div>
+          <div style="font-size:12px;color:#aaa;margin-top:2px;">${esc(d.ProductionYear || '')} ${d.OfficialRating ? '· ' + esc(d.OfficialRating) : ''}</div>
         </div>
-        ${imdbUrl ? `<a href="${imdbUrl}" target="_blank" style="background:#f5c518;color:#000;font-size:11px;font-weight:800;padding:3px 7px;border-radius:5px;text-decoration:none;flex-shrink:0;margin-left:10px;">IMDb</a>` : ''}
+        ${imdbUrl ? `<a href="${imdbUrl}" target="_blank" rel="noopener noreferrer" style="background:#f5c518;color:#000;font-size:11px;font-weight:800;padding:3px 7px;border-radius:5px;text-decoration:none;flex-shrink:0;margin-left:10px;">IMDb</a>` : ''}
       </div>
-      ${d.Overview ? `<div style="font-size:12px;color:#ccc;line-height:1.5;margin-bottom:14px;max-height:120px;overflow-y:auto;">${d.Overview}</div>` : ''}
+      ${d.Overview ? `<div style="font-size:12px;color:#ccc;line-height:1.5;margin-bottom:14px;max-height:120px;overflow-y:auto;">${esc(d.Overview)}</div>` : ''}
       <div style="display:grid;gap:8px;font-size:12px;">
-        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Runtime</span><span style="color:#fff;text-align:right;">${formatRuntime(d.RunTimeTicks)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Runtime</span><span style="color:#fff;text-align:right;">${esc(formatRuntime(d.RunTimeTicks))}</span></div>
         <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Rating</span><span style="color:#fff;text-align:right;">⭐ ${d.CommunityRating ? d.CommunityRating.toFixed(1) : 'N/A'}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Genres</span><span style="color:#fff;text-align:right;">${genres}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Director</span><span style="color:#fff;text-align:right;">${directors}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Cast</span><span style="color:#fff;text-align:right;">${cast}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Producers</span><span style="color:#fff;text-align:right;">${producers}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Studio</span><span style="color:#fff;text-align:right;">${studio}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Genres</span><span style="color:#fff;text-align:right;">${esc(genres)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Director</span><span style="color:#fff;text-align:right;">${esc(directors)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Cast</span><span style="color:#fff;text-align:right;">${esc(cast)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Producers</span><span style="color:#fff;text-align:right;">${esc(producers)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#888;flex-shrink:0;">Studio</span><span style="color:#fff;text-align:right;">${esc(studio)}</span></div>
       </div>
     `;
 
