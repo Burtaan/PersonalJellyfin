@@ -1,10 +1,11 @@
 // Catflix Wrapped - Jellyfin JS Injector Script
+// Header-button version. The API key is read from window.CATFLIX_API_KEY,
+// which is set in the JS Injector loader and never committed to GitHub.
 
 (function () {
     const SERVER_URL = 'https://alkoholisterna.asuscomm.com';
-    const API_KEY = 'c99e8c988719426dbd8c1b4a66d52382'; // <-- paste your API key here
 
-    const WRAPPED_SVG = `<svg width="18" height="18" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+    const WRAPPED_SVG = `<svg width="22" height="22" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
         <rect x="10" y="40" width="80" height="55" rx="5"/>
         <rect x="10" y="25" width="80" height="18" rx="4"/>
         <rect x="43" y="10" width="14" height="32" rx="4"/>
@@ -13,24 +14,21 @@
         <rect x="43" y="40" width="14" height="55"/>
     </svg>`;
 
-    function injectWrappedLink() {
+    function injectWrappedButton() {
         if (document.getElementById('catflix-wrapped-btn')) return;
-        const section = document.getElementById('catflix-nav-section');
-        if (!section) return;
-        const settingsBtn = document.getElementById('catflix-settings-btn');
-        if (!settingsBtn) return;
+        const headerRight = document.querySelector('.skinHeader .headerRight');
+        if (!headerRight) return;
 
-        const link = document.createElement('a');
-        link.id = 'catflix-wrapped-btn';
-        link.className = 'navMenuOption lnkMediaFolder emby-button';
-        link.href = '#';
-        link.style.cssText = 'display:flex;align-items:center;gap:0;';
-        link.innerHTML = `
-            <span class="navMenuOptionIcon" style="display:flex;align-items:center;justify-content:center;">${WRAPPED_SVG}</span>
-            <span class="navMenuOptionText">Catflix Wrapped</span>
-        `;
-        link.addEventListener('click', e => { e.preventDefault(); showWrappedPage(); });
-        section.insertBefore(link, settingsBtn);
+        const btn = document.createElement('button');
+        btn.id = 'catflix-wrapped-btn';
+        btn.type = 'button';
+        btn.className = 'headerButton headerButtonRight paper-icon-button-light';
+        btn.title = 'Catflix Wrapped';
+        btn.setAttribute('aria-label', 'Catflix Wrapped');
+        btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;color:inherit;';
+        btn.innerHTML = WRAPPED_SVG;
+        btn.addEventListener('click', e => { e.preventDefault(); showWrappedPage(); });
+        headerRight.insertBefore(btn, headerRight.firstChild);
     }
 
     function getSessionAuth() {
@@ -46,10 +44,12 @@
     }
 
     async function apiFetch(path, options = {}) {
+        const apiKey = window.CATFLIX_API_KEY;
+        if (!apiKey) throw new Error('window.CATFLIX_API_KEY is not set in JS Injector');
         const res = await fetch(`${SERVER_URL}${path}`, {
             ...options,
             headers: {
-                'Authorization': `MediaBrowser Token="${API_KEY}"`,
+                'Authorization': `MediaBrowser Token="${apiKey}"`,
                 'Content-Type': 'application/json',
                 ...(options.headers || {})
             }
@@ -215,13 +215,13 @@
                 ${userName}'s ${year}
             </div>
             <div style="color:#9a7a8a;font-size:1rem;">
-                ${hasData ? `Here's what you watched this year ` : `No watch data found for ${year} yet.`}
+                ${hasData ? `Here's what you watched this year 🎬` : `No watch data found for ${year} yet.`}
             </div>
         </div>
 
         ${!hasData ? `
             <div style="text-align:center;padding:40px;color:#7a5a6a;">
-                 No playback data for ${year}.<br>
+                🍿 No playback data for ${year}.<br>
                 Playback Reporting only logs from the moment it was installed.
             </div>
         ` : `
@@ -230,7 +230,7 @@
                 <div class="cw-card-icon">⏱️</div>
                 <div class="cw-card-label">Total Watch Time</div>
                 <div class="cw-card-value">${fmtDuration(stats.totalSeconds)}</div>
-                <div class="cw-card-sub">That's ${fmtDays(stats.totalSeconds)} days on Catflix </div>
+                <div class="cw-card-sub">That's ${fmtDays(stats.totalSeconds)} days on Catflix 🐱</div>
             </div>
             <div class="cw-card">
                 <div class="cw-card-icon">▶️</div>
@@ -239,7 +239,7 @@
                 <div class="cw-card-sub">${stats.topMovies.length} movies · ${stats.topShows.length} shows tracked</div>
             </div>
             <div class="cw-card">
-                <div class="cw-card-icon"></div>
+                <div class="cw-card-icon">📺</div>
                 <div class="cw-card-label">Most Watched Show</div>
                 <div class="cw-card-value" style="font-size:1.2rem;line-height:1.3;">${stats.topShows[0]?.[0] || '—'}</div>
                 <div class="cw-card-sub">${stats.topShows[0] ? fmtDuration(stats.topShows[0][2]) + ' · ' + stats.topShows[0][1] + ' episodes' : 'No shows yet'}</div>
@@ -248,7 +248,7 @@
 
         <div class="cw-row" style="padding:18px 36px 60px;">
             <div class="cw-card">
-                <div class="cw-card-icon"></div>
+                <div class="cw-card-icon">🎬</div>
                 <div class="cw-card-label">Top Movies</div>
                 ${renderList(stats.topMovies, item => fmtDuration(item[2]))}
             </div>
@@ -258,7 +258,7 @@
                 ${renderList(stats.topShows, item => fmtDuration(item[2]) + ' · ' + item[1] + ' ep')}
             </div>
             <div class="cw-card">
-                <div class="cw-card-icon"></div>
+                <div class="cw-card-icon">🎭</div>
                 <div class="cw-card-label">Top Genres</div>
                 <div style="margin-top:14px;">
                     ${stats.topGenres.length ? stats.topGenres.map((g, i) => `
@@ -321,7 +321,7 @@
         </style>
 
         <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 36px;border-bottom:1px solid #2a2035;flex-wrap:wrap;gap:12px;">
-            <div style="font-size:1.4rem;font-weight:800;color:#C9607A;"> Catflix Wrapped</div>
+            <div style="font-size:1.4rem;font-weight:800;color:#C9607A;">🐱 Catflix Wrapped</div>
             <div style="display:flex;align-items:center;gap:10px;">
                 <div id="cw-year-btns" style="display:flex;gap:6px;"></div>
                 <button id="cw-close" style="background:none;border:1px solid #3a2a4a;color:#f0e6d3;padding:7px 16px;border-radius:20px;cursor:pointer;font-family:inherit;font-size:0.85rem;">✕ Close</button>
@@ -351,7 +351,7 @@
     async function loadYear(session, year) {
         const body = document.getElementById('cw-body');
         body.innerHTML = `<div style="text-align:center;padding:80px 40px;color:#9a7a8a;">
-            <span class="cw-spinner"></span><br><br>Loading ${year}...
+            <span class="cw-spinner">🐱</span><br><br>Loading ${year}...
         </div>`;
         try {
             const [stats, userName] = await Promise.all([
@@ -364,7 +364,12 @@
         }
     }
 
-    new MutationObserver(() => injectWrappedLink()).observe(document.body, { childList: true, subtree: true });
-    setTimeout(injectWrappedLink, 1000);
+    new MutationObserver(() => injectWrappedButton()).observe(document.body, { childList: true, subtree: true });
+    setTimeout(injectWrappedButton, 1000);
+    setTimeout(() => {
+        if (!document.getElementById('catflix-wrapped-btn')) {
+            console.warn('[Catflix Wrapped] .skinHeader .headerRight not found, button was not added');
+        }
+    }, 10000);
 
 })();
