@@ -1,11 +1,13 @@
 // Catflix Wrapped - Jellyfin JS Injector Script
-// Header-button version. The API key is read from window.CATFLIX_API_KEY,
-// which is set in the JS Injector loader and never committed to GitHub.
+// Entry points: header button (Jellyfin 12 Modern layout) and sidebar link (Legacy layout).
+// The API key is read from window.CATFLIX_API_KEY, which is set in the JS Injector
+// loader and never committed to GitHub.
 
 (function () {
     const SERVER_URL = 'https://alkoholisterna.asuscomm.com';
 
-    const WRAPPED_SVG = `<svg width="22" height="22" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+    function wrappedSvg(size) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="currentColor" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
         <rect x="10" y="40" width="80" height="55" rx="5"/>
         <rect x="10" y="25" width="80" height="18" rx="4"/>
         <rect x="43" y="10" width="14" height="32" rx="4"/>
@@ -13,22 +15,81 @@
         <rect x="53" y="5" width="22" height="24" rx="10"/>
         <rect x="43" y="40" width="14" height="55"/>
     </svg>`;
+    }
 
-    function injectWrappedButton() {
+    function ensureHeaderStyle() {
+        if (document.getElementById('catflix-hdr-style')) return;
+        const style = document.createElement('style');
+        style.id = 'catflix-hdr-style';
+        style.textContent = '@media (max-width:900px){.catflix-hdr-label{display:none;}}';
+        document.head.appendChild(style);
+    }
+
+    // Modern layout: button in the top toolbar, placed next to Catflix Settings
+    function injectWrappedHeaderButton() {
         if (document.getElementById('catflix-wrapped-btn')) return;
-        const headerRight = document.querySelector('.skinHeader .headerRight');
-        if (!headerRight) return;
+        const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+        if (!toolbar || !toolbar.lastElementChild) return;
+
+        ensureHeaderStyle();
 
         const btn = document.createElement('button');
         btn.id = 'catflix-wrapped-btn';
         btn.type = 'button';
-        btn.className = 'headerButton headerButtonRight paper-icon-button-light';
         btn.title = 'Catflix Wrapped';
         btn.setAttribute('aria-label', 'Catflix Wrapped');
-        btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;color:inherit;';
-        btn.innerHTML = WRAPPED_SVG;
+        btn.style.cssText = `
+            display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;
+            height:40px;padding:0 14px;margin:0 2px;border:none;border-radius:20px;
+            background:transparent;color:inherit;cursor:pointer;white-space:nowrap;
+            font-family:inherit;font-size:14px;font-weight:500;
+        `;
+
+        // Match the text style of the Favorites / Movies / Shows buttons
+        const ref = toolbar.querySelector('.MuiButton-root');
+        if (ref) {
+            const cs = getComputedStyle(ref);
+            btn.style.fontFamily = cs.fontFamily;
+            btn.style.fontSize = cs.fontSize;
+            btn.style.fontWeight = cs.fontWeight;
+            btn.style.letterSpacing = cs.letterSpacing;
+            btn.style.textTransform = cs.textTransform;
+            btn.style.borderRadius = cs.borderRadius;
+            btn.style.color = cs.color;
+        }
+
+        btn.innerHTML = `${wrappedSvg(22)}<span class="catflix-hdr-label">Wrapped</span>`;
+        btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255,255,255,0.12)'; });
+        btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
         btn.addEventListener('click', e => { e.preventDefault(); showWrappedPage(); });
-        headerRight.insertBefore(btn, headerRight.firstChild);
+
+        // Same slot as Catflix Settings: just before the last toolbar item (the profile button)
+        toolbar.insertBefore(btn, toolbar.lastElementChild);
+    }
+
+    // Legacy layout: link in the Catflix sidebar section, above Catflix Settings
+    function injectWrappedSidebarLink() {
+        if (document.getElementById('catflix-wrapped-link')) return;
+        const section = document.getElementById('catflix-nav-section');
+        const settingsBtn = document.getElementById('catflix-settings-btn');
+        if (!section || !settingsBtn || settingsBtn.parentNode !== section) return;
+
+        const link = document.createElement('a');
+        link.id = 'catflix-wrapped-link';
+        link.className = 'navMenuOption lnkMediaFolder emby-button';
+        link.href = '#';
+        link.style.cssText = 'display:flex;align-items:center;gap:0;';
+        link.innerHTML = `
+            <span class="navMenuOptionIcon" style="display:flex;align-items:center;justify-content:center;">${wrappedSvg(18)}</span>
+            <span class="navMenuOptionText">Catflix Wrapped</span>
+        `;
+        link.addEventListener('click', e => { e.preventDefault(); showWrappedPage(); });
+        section.insertBefore(link, settingsBtn);
+    }
+
+    function ensureEntryPoints() {
+        injectWrappedSidebarLink();
+        injectWrappedHeaderButton();
     }
 
     function getSessionAuth() {
@@ -364,12 +425,12 @@
         }
     }
 
-    new MutationObserver(() => injectWrappedButton()).observe(document.body, { childList: true, subtree: true });
-    setTimeout(injectWrappedButton, 1000);
+    ensureEntryPoints();
+    new MutationObserver(ensureEntryPoints).observe(document.body, { childList: true, subtree: true });
     setTimeout(() => {
         if (!document.getElementById('catflix-wrapped-btn')) {
-            console.warn('[Catflix Wrapped] .skinHeader .headerRight not found, button was not added');
+            console.warn('[Catflix Wrapped] Header toolbar not found (expected on the Legacy layout).');
         }
-    }, 10000);
+    }, 15000);
 
 })();
