@@ -79,6 +79,14 @@
   // so the sidebar entry below is only visible on the Legacy layout. The
   // header button is the visible entry on the Modern layout.
 
+  function ensureHeaderStyle() {
+    if (document.getElementById('catflix-hdr-style')) return;
+    const style = document.createElement('style');
+    style.id = 'catflix-hdr-style';
+    style.textContent = '@media (max-width:900px){.catflix-hdr-label{display:none;}}';
+    document.head.appendChild(style);
+  }
+
   function injectSidebarButton() {
     if (document.getElementById('catflix-nav-section')) return;
     const scrollContainer = document.querySelector('.mainDrawer-scrollContainer');
@@ -110,17 +118,34 @@
     const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
     if (!toolbar || !toolbar.lastElementChild) return;
 
+    ensureHeaderStyle();
+
     const btn = document.createElement('button');
     btn.id = 'catflix-header-btn';
     btn.type = 'button';
     btn.title = 'Catflix Settings';
     btn.setAttribute('aria-label', 'Catflix Settings');
     btn.style.cssText = `
-      display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
-      width:40px;height:40px;padding:0;margin:0 2px;border:none;border-radius:50%;
-      background:transparent;color:inherit;cursor:pointer;
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;
+      height:40px;padding:0 14px;margin:0 2px;border:none;border-radius:20px;
+      background:transparent;color:inherit;cursor:pointer;white-space:nowrap;
+      font-family:inherit;font-size:14px;font-weight:500;
     `;
-    btn.innerHTML = pawSvg(22);
+
+    // Match the text style of the Favorites / Movies / Shows buttons
+    const ref = toolbar.querySelector('.MuiButton-root');
+    if (ref) {
+      const cs = getComputedStyle(ref);
+      btn.style.fontFamily = cs.fontFamily;
+      btn.style.fontSize = cs.fontSize;
+      btn.style.fontWeight = cs.fontWeight;
+      btn.style.letterSpacing = cs.letterSpacing;
+      btn.style.textTransform = cs.textTransform;
+      btn.style.borderRadius = cs.borderRadius;
+      btn.style.color = cs.color;
+    }
+
+    btn.innerHTML = `${pawSvg(22)}<span class="catflix-hdr-label">Settings</span>`;
     btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255,255,255,0.12)'; });
     btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
     btn.addEventListener('click', function (e) {
