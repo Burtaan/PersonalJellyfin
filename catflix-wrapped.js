@@ -21,7 +21,7 @@
         if (document.getElementById('catflix-hdr-style')) return;
         const style = document.createElement('style');
         style.id = 'catflix-hdr-style';
-        style.textContent = '@media (max-width:900px){.catflix-hdr-label{display:none;}}';
+        style.textContent = '@media (max-width:900px){#catflix-header-btn,#catflix-wrapped-btn{display:none;}}';
         document.head.appendChild(style);
     }
 
@@ -92,9 +92,48 @@
         section.insertBefore(link, settingsBtn);
     }
 
+    function closeUserMenu(menu) {
+        const root = menu.closest('.MuiPopover-root');
+        const backdrop = root && root.querySelector('.MuiBackdrop-root');
+        if (backdrop) backdrop.click();
+    }
+
+    // Modern layout: entry in the avatar (user) menu, below Catflix Settings.
+    // This is the main entry on phones, where the header buttons are hidden.
+    function injectWrappedMenuItem() {
+        const link = document.querySelector('.MuiPopover-root [role="menu"] a[href*="mypreferencesmenu"]');
+        if (!link) return;
+        const settingsItem = link.closest('[role="menuitem"]') || link;
+        const menu = settingsItem.closest('[role="menu"]');
+        if (!menu || menu.querySelector('#catflix-menu-wrapped')) return;
+
+        const item = settingsItem.cloneNode(true);
+        item.id = 'catflix-menu-wrapped';
+        item.removeAttribute('href');
+        item.removeAttribute('aria-current');
+        item.classList.remove('Mui-selected');
+        item.querySelectorAll('[href]').forEach(el => el.removeAttribute('href'));
+
+        const icon = item.querySelector('.MuiListItemIcon-root');
+        if (icon) icon.innerHTML = wrappedSvg(24);
+        const text = item.querySelector('.MuiListItemText-primary') || item.querySelector('.MuiListItemText-root');
+        if (text) text.textContent = 'Catflix Wrapped';
+
+        item.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            closeUserMenu(menu);
+            showWrappedPage();
+        });
+
+        const anchor = menu.querySelector('#catflix-menu-settings') || settingsItem;
+        anchor.after(item);
+    }
+
     function ensureEntryPoints() {
         injectWrappedSidebarLink();
         injectWrappedHeaderButton();
+        injectWrappedMenuItem();
     }
 
     function getSessionAuth() {
