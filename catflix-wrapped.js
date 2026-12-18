@@ -1,5 +1,6 @@
 // Catflix Wrapped - Jellyfin JS Injector Script
-// Entry points: header button (Jellyfin 12 Modern layout) and sidebar link (Legacy layout).
+// Entry points: avatar menu entry under Jellyfin Enhanced (Jellyfin 12 Modern layout)
+// and sidebar link (Legacy layout).
 // The API key is read from window.CATFLIX_API_KEY, which is set in the JS Injector
 // loader and never committed to GitHub.
 
@@ -15,61 +16,6 @@
         <rect x="53" y="5" width="22" height="24" rx="10"/>
         <rect x="43" y="40" width="14" height="55"/>
     </svg>`;
-    }
-
-    function ensureHeaderStyle() {
-        if (document.getElementById('catflix-hdr-style')) return;
-        const style = document.createElement('style');
-        style.id = 'catflix-hdr-style';
-        style.textContent = '@media (max-width:900px){#catflix-header-btn,#catflix-wrapped-btn{display:none;}}';
-        document.head.appendChild(style);
-    }
-
-    // Modern layout: button in the top toolbar, placed next to Catflix Settings
-    function injectWrappedHeaderButton() {
-        if (document.getElementById('catflix-wrapped-btn')) return;
-        const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
-        if (!toolbar || !toolbar.lastElementChild) return;
-
-        ensureHeaderStyle();
-
-        const btn = document.createElement('button');
-        btn.id = 'catflix-wrapped-btn';
-        btn.type = 'button';
-        btn.title = 'Catflix Wrapped';
-        btn.setAttribute('aria-label', 'Catflix Wrapped');
-        btn.style.cssText = `
-            display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;
-            height:40px;padding:0 14px;margin:0 2px;border:none;border-radius:20px;
-            background:transparent;color:inherit;cursor:pointer;white-space:nowrap;
-            font-family:inherit;font-size:14px;font-weight:500;
-        `;
-
-        // Match the style of the Favorites / Movies / Shows buttons: the first toolbar
-        // button that has both an icon and a text label (the logo has no text)
-        const ref = Array.from(toolbar.querySelectorAll('.MuiButtonBase-root, .MuiButton-root')).find(el =>
-            !el.id.startsWith('catflix-') && el.querySelector('svg') && el.textContent.trim());
-        if (ref) {
-            const cs = getComputedStyle(ref);
-            btn.style.fontFamily = cs.fontFamily;
-            btn.style.fontSize = cs.fontSize;
-            btn.style.fontWeight = cs.fontWeight;
-            btn.style.letterSpacing = cs.letterSpacing;
-            btn.style.lineHeight = cs.lineHeight;
-            btn.style.textTransform = cs.textTransform;
-            btn.style.borderRadius = cs.borderRadius;
-            btn.style.color = cs.color;
-            btn.style.padding = cs.padding;
-            btn.style.height = cs.height;
-        }
-
-        btn.innerHTML = `${wrappedSvg(22)}<span class="catflix-hdr-label">Wrapped</span>`;
-        btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255,255,255,0.12)'; });
-        btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
-        btn.addEventListener('click', e => { e.preventDefault(); showWrappedPage(); });
-
-        // Same slot as Catflix Settings: just before the last toolbar item (the profile button)
-        toolbar.insertBefore(btn, toolbar.lastElementChild);
     }
 
     // Legacy layout: link in the Catflix sidebar section, above Catflix Settings
@@ -92,47 +38,63 @@
         section.insertBefore(link, settingsBtn);
     }
 
-    function closeUserMenu(menu) {
-        const root = menu.closest('.MuiPopover-root');
+    function closeUserMenu(menuList) {
+        const root = menuList.closest('.MuiPopover-root');
         const backdrop = root && root.querySelector('.MuiBackdrop-root');
         if (backdrop) backdrop.click();
     }
 
-    // Modern layout: entry in the avatar (user) menu, below Catflix Settings.
-    // This is the main entry on phones, where the header buttons are hidden.
-    function injectWrappedMenuItem() {
-        const link = document.querySelector('.MuiPopover-root [role="menu"] a[href*="mypreferencesmenu"]');
-        if (!link) return;
-        const settingsItem = link.closest('[role="menuitem"]') || link;
-        const menu = settingsItem.closest('[role="menu"]');
-        if (!menu || menu.querySelector('#catflix-menu-wrapped')) return;
+    let menuMarkupWarned = false;
 
-        const item = settingsItem.cloneNode(true);
+    // Modern layout: entry in the avatar menu (an MUI Menu with id "app-user-menu"),
+    // placed under Catflix Settings, which sits right under the "Jellyfin Enhanced" item.
+    // It is cloned from the native Profile item so the look matches exactly. The clone
+    // carries no React handler, so the menu is closed through its backdrop.
+    function injectWrappedMenuItem() {
+        const root = document.getElementById('app-user-menu');
+        if (!root) return;
+        const menuList = root.matches('[role="menu"]') ? root : root.querySelector('[role="menu"]');
+        if (!menuList || menuList.querySelector('#catflix-menu-wrapped')) return;
+
+        const rows = Array.from(menuList.children);
+        const anchor = rows.find(el => /jellyfin enhanced/i.test(el.textContent));
+        if (!anchor) return;
+        const template = rows.find(el => el !== anchor && el.getAttribute('role') === 'menuitem' && !el.id.startsWith('catflix-'));
+        if (!template) return;
+
+        const icon0 = template.querySelector('.MuiListItemIcon-root');
+        const text0 = template.querySelector('.MuiListItemText-primary') || template.querySelector('.MuiListItemText-root');
+        if (!icon0 || !text0) {
+            if (!menuMarkupWarned) {
+                menuMarkupWarned = true;
+                console.warn('[Catflix Wrapped] avatar menu item markup not recognised', template.outerHTML);
+            }
+            return;
+        }
+
+        const item = template.cloneNode(true);
         item.id = 'catflix-menu-wrapped';
         item.removeAttribute('href');
         item.removeAttribute('aria-current');
         item.classList.remove('Mui-selected');
         item.querySelectorAll('[href]').forEach(el => el.removeAttribute('href'));
-
-        const icon = item.querySelector('.MuiListItemIcon-root');
-        if (icon) icon.innerHTML = wrappedSvg(24);
+        item.querySelector('.MuiListItemIcon-root').innerHTML = wrappedSvg(24);
         const text = item.querySelector('.MuiListItemText-primary') || item.querySelector('.MuiListItemText-root');
-        if (text) text.textContent = 'Catflix Wrapped';
+        text.textContent = 'Catflix Wrapped';
 
         item.addEventListener('click', e => {
             e.preventDefault();
             e.stopPropagation();
-            closeUserMenu(menu);
+            closeUserMenu(menuList);
             showWrappedPage();
         });
 
-        const anchor = menu.querySelector('#catflix-menu-settings') || settingsItem;
-        anchor.after(item);
+        const after = menuList.querySelector('#catflix-menu-settings') || anchor;
+        after.after(item);
     }
 
     function ensureEntryPoints() {
         injectWrappedSidebarLink();
-        injectWrappedHeaderButton();
         injectWrappedMenuItem();
     }
 
@@ -472,8 +434,8 @@
     ensureEntryPoints();
     new MutationObserver(ensureEntryPoints).observe(document.body, { childList: true, subtree: true });
     setTimeout(() => {
-        if (!document.getElementById('catflix-wrapped-btn')) {
-            console.warn('[Catflix Wrapped] Header toolbar not found (expected on the Legacy layout).');
+        if (!document.getElementById('catflix-menu-wrapped')) {
+            console.warn('[Catflix Wrapped] avatar menu entry not added (needs #app-user-menu with a Jellyfin Enhanced item; expected on the Legacy layout).');
         }
     }, 15000);
 
