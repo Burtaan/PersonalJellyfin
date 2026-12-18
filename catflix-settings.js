@@ -132,17 +132,22 @@
       font-family:inherit;font-size:14px;font-weight:500;
     `;
 
-    // Match the text style of the Favorites / Movies / Shows buttons
-    const ref = toolbar.querySelector('.MuiButton-root');
+    // Match the style of the Favorites / Movies / Shows buttons: the first toolbar
+    // button that has both an icon and a text label (the logo has no text)
+    const ref = Array.from(toolbar.querySelectorAll('.MuiButtonBase-root, .MuiButton-root')).find(el =>
+      !el.id.startsWith('catflix-') && el.querySelector('svg') && el.textContent.trim());
     if (ref) {
       const cs = getComputedStyle(ref);
       btn.style.fontFamily = cs.fontFamily;
       btn.style.fontSize = cs.fontSize;
       btn.style.fontWeight = cs.fontWeight;
       btn.style.letterSpacing = cs.letterSpacing;
+      btn.style.lineHeight = cs.lineHeight;
       btn.style.textTransform = cs.textTransform;
       btn.style.borderRadius = cs.borderRadius;
       btn.style.color = cs.color;
+      btn.style.padding = cs.padding;
+      btn.style.height = cs.height;
     }
 
     btn.innerHTML = `${pawSvg(22)}<span class="catflix-hdr-label">Settings</span>`;
