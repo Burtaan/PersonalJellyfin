@@ -76,14 +76,15 @@
 
   // ── Entry points ──────────────────────────────────────────────────────────
   // Jellyfin 12's Modern layout keeps the old sidebar in the page but hidden,
-  // so the sidebar entry below is only visible on the Legacy layout. The
-  // header button is the visible entry on the Modern layout.
+  // so the sidebar entry below is only visible on the Legacy layout. On the
+  // Modern layout there is a header button (wide screens) and an entry in the
+  // avatar menu (all screens, the main entry on phones).
 
   function ensureHeaderStyle() {
     if (document.getElementById('catflix-hdr-style')) return;
     const style = document.createElement('style');
     style.id = 'catflix-hdr-style';
-    style.textContent = '@media (max-width:900px){.catflix-hdr-label{display:none;}}';
+    style.textContent = '@media (max-width:900px){#catflix-header-btn,#catflix-wrapped-btn{display:none;}}';
     document.head.appendChild(style);
   }
 
@@ -162,9 +163,47 @@
     toolbar.insertBefore(btn, toolbar.lastElementChild);
   }
 
+  function closeUserMenu(menu) {
+    const root = menu.closest('.MuiPopover-root');
+    const backdrop = root && root.querySelector('.MuiBackdrop-root');
+    if (backdrop) backdrop.click();
+  }
+
+  // Modern layout: entry in the avatar (user) menu. This is the main entry on phones,
+  // where the header buttons are hidden. It copies the look of the menu's own Settings item.
+  function injectMenuItem() {
+    const link = document.querySelector('.MuiPopover-root [role="menu"] a[href*="mypreferencesmenu"]');
+    if (!link) return;
+    const settingsItem = link.closest('[role="menuitem"]') || link;
+    const menu = settingsItem.closest('[role="menu"]');
+    if (!menu || menu.querySelector('#catflix-menu-settings')) return;
+
+    const item = settingsItem.cloneNode(true);
+    item.id = 'catflix-menu-settings';
+    item.removeAttribute('href');
+    item.removeAttribute('aria-current');
+    item.classList.remove('Mui-selected');
+    item.querySelectorAll('[href]').forEach(el => el.removeAttribute('href'));
+
+    const icon = item.querySelector('.MuiListItemIcon-root');
+    if (icon) icon.innerHTML = pawSvg(24);
+    const text = item.querySelector('.MuiListItemText-primary') || item.querySelector('.MuiListItemText-root');
+    if (text) text.textContent = 'Catflix Settings';
+
+    item.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeUserMenu(menu);
+      openCatPanel();
+    });
+
+    settingsItem.after(item);
+  }
+
   function ensureEntryPoints() {
     injectSidebarButton();
     injectHeaderButton();
+    injectMenuItem();
   }
 
   // ── Panel ─────────────────────────────────────────────────────────────────
@@ -264,7 +303,7 @@
 
     setTimeout(() => {
       document.addEventListener('click', function outsideClick(e) {
-        if (!panel.contains(e.target) && !e.target.closest('#catflix-settings-btn, #catflix-header-btn')) {
+        if (!panel.contains(e.target) && !e.target.closest('#catflix-settings-btn, #catflix-header-btn, #catflix-menu-settings')) {
           panel.remove();
           document.removeEventListener('click', outsideClick);
         }
