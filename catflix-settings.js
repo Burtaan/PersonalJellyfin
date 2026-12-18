@@ -114,6 +114,30 @@
     });
   }
 
+  // Copy the look of the Favorites / Movies / Shows buttons. Those render after our
+  // buttons on page load, so this retries until one with an icon and a text label
+  // exists (the logo has none), then applies once.
+  function styleLikeNav(btn) {
+    if (btn.dataset.navStyled === '1') return;
+    const toolbar = btn.closest('.MuiToolbar-root');
+    if (!toolbar) return;
+    const ref = Array.from(toolbar.querySelectorAll('.MuiButtonBase-root, .MuiButton-root')).find(el =>
+      !el.id.startsWith('catflix-') && el.querySelector('svg') && el.textContent.trim());
+    if (!ref) return;
+    const cs = getComputedStyle(ref);
+    btn.style.fontFamily = cs.fontFamily;
+    btn.style.fontSize = cs.fontSize;
+    btn.style.fontWeight = cs.fontWeight;
+    btn.style.letterSpacing = cs.letterSpacing;
+    btn.style.lineHeight = cs.lineHeight;
+    btn.style.textTransform = cs.textTransform;
+    btn.style.borderRadius = cs.borderRadius;
+    btn.style.color = cs.color;
+    btn.style.padding = cs.padding;
+    btn.style.height = cs.height;
+    btn.dataset.navStyled = '1';
+  }
+
   function injectHeaderButton() {
     if (document.getElementById('catflix-header-btn')) return;
     const toolbar = document.querySelector('.MuiAppBar-root .MuiToolbar-root');
@@ -133,23 +157,6 @@
       font-family:inherit;font-size:14px;font-weight:500;
     `;
 
-    // Match the style of the Favorites / Movies / Shows buttons: the first toolbar
-    // button that has both an icon and a text label (the logo has no text)
-    const ref = Array.from(toolbar.querySelectorAll('.MuiButtonBase-root, .MuiButton-root')).find(el =>
-      !el.id.startsWith('catflix-') && el.querySelector('svg') && el.textContent.trim());
-    if (ref) {
-      const cs = getComputedStyle(ref);
-      btn.style.fontFamily = cs.fontFamily;
-      btn.style.fontSize = cs.fontSize;
-      btn.style.fontWeight = cs.fontWeight;
-      btn.style.letterSpacing = cs.letterSpacing;
-      btn.style.lineHeight = cs.lineHeight;
-      btn.style.textTransform = cs.textTransform;
-      btn.style.borderRadius = cs.borderRadius;
-      btn.style.color = cs.color;
-      btn.style.padding = cs.padding;
-      btn.style.height = cs.height;
-    }
 
     btn.innerHTML = `${pawSvg(22)}<span class="catflix-hdr-label">Settings</span>`;
     btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255,255,255,0.12)'; });
@@ -161,6 +168,7 @@
 
     // Place it just before the last item in the toolbar (the profile button)
     toolbar.insertBefore(btn, toolbar.lastElementChild);
+    styleLikeNav(btn);
   }
 
   function closeUserMenu(menu) {
@@ -203,6 +211,8 @@
   function ensureEntryPoints() {
     injectSidebarButton();
     injectHeaderButton();
+    const headerBtn = document.getElementById('catflix-header-btn');
+    if (headerBtn) styleLikeNav(headerBtn);
     injectMenuItem();
   }
 
